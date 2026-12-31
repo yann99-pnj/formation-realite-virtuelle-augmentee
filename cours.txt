@@ -1,0 +1,404 @@
+@part Comprendre | Ce que l'œil et l'oreille interne attendent.
+# monde | Réel, augmenté, virtuel | Une échelle, pas trois boîtes
+lead: Un technicien voit la vanne à tourner entourée de rouge, sur la vraie machine. Un autre s'entraîne dans une usine qui n'existe pas encore. Même technologie, deux dosages.
+but: Situer les techniques et choisir la bonne pour un besoin.
+prep: Aucune connaissance en 3D.
+@sim hero
+Approche et éloigne la boule. Tes yeux tournent vers elle, et les deux images se décalent. **Tout le relief d'un casque tient dans ce petit décalage.** Rien d'autre ne sort de l'écran.
+@table Technique | On voit | Exemple
+Réalité augmentée (AR) | Le réel, avec des ajouts | Une flèche posée sur un vrai robot
+Réalité mixte | Des ajouts qui tiennent compte du réel | Un robot virtuel caché par la vraie table
+Réalité virtuelle (VR) | Seulement le virtuel | Former un opérateur sans arrêter la ligne
+@end
+On regroupe tout sous le nom **XR**.
+## Trois ingrédients
+- **Immersion** : ce que la machine fournit. Champ de vision, son, suivi.
+- **Présence** : ce que **toi** tu ressens. « J'y suis. »
+- **Interaction** : le monde répond à tes gestes.
+Une image médiocre qui répond tout de suite donne plus de présence qu'une image superbe en retard.
+## En robotique
+@table Besoin | Outil
+Vérifier qu'un bras atteint tout, avant achat | VR, à l'échelle 1
+Montrer la trajectoire prévue sur le vrai robot | AR
+Former à une panne dangereuse | VR
+Guider une réparation pas à pas | AR
+Piloter là où l'humain ne peut pas aller | VR et téléopération
+@end
+> La bonne question n'est pas « que peut-on faire en VR ? », mais « **qu'est-ce qui serait trop cher, dangereux ou impossible en vrai ?** » Un manuel PDF en VR reste un manuel, en plus lourd.
+? Une notice qui s'affiche au coin des lunettes, sans suivre l'objet. AR ? | Pas vraiment : c'est de l'information portée. L'AR attache l'information à un **lieu**.
+? Quand préférer un simple écran ? | Quand l'échelle, la profondeur et le geste ne comptent pas.
+# vision | La vision | Deux yeux, une illusion
+lead: L'écran du casque est à cinq centimètres de tes yeux. Pourtant tu vois une montagne. Ton cerveau a accepté un mensonge, sauf sur un point.
+but: Calculer le relief perçu et connaître les limites du casque.
+prep: La trigonométrie de base.
+= \theta = 2\,\arctan\frac{e}{2\,d}
+$e$ : l'écart entre tes yeux, environ 63 mm. $\theta$ : l'angle dont ils se croisent pour viser à la distance $d$.
+@code 01_vision.py
+Le relief des deux yeux est excellent à portée de main, inutile au-delà de vingt mètres. Au loin, le cerveau se sert d'autres indices.
+@table Indice | Un seul œil suffit ? | Portée
+Un objet en cache un autre | Oui | Toutes
+Taille connue, perspective | Oui | Toutes
+Parallaxe, quand on bouge la tête | Oui | Jusqu'à des dizaines de mètres
+Relief stéréo | Non | Surtout à moins de 10 m
+Mise au point de l'œil | Oui | Moins de 2 m
+@end
+## Le conflit que rien ne règle
+Dans un casque, l'œil fait toujours la mise au point sur la distance optique du verre, 1,5 à 2 m d'habitude. Mais les yeux se **croisent** selon l'objet virtuel. Un objet à 20 cm crée un conflit, et la fatigue arrive.
+> Place ce qu'on regarde longtemps entre **1 et 3 m**. Laisse les objets proches passer, mais pas s'installer.
+## Pixels par degré
+La résolution annoncée ne dit rien seule : elle s'étale sur 100°. À 20 pixels par degré, le texte doit être gros. Le tableau donne la taille minimale à 2 m.
+? Écart des yeux mal réglé dans le casque. Conséquence ? | Image floue d'un côté, échelle du monde faussée, mal de tête. C'est le premier réglage à faire pour chaque utilisateur.
+? Peut-on faire de la VR avec un seul œil valide ? | Oui. La parallaxe et l'occlusion donnent déjà beaucoup de profondeur.
+# rotations | Tourner la tête | Angles, matrices et quaternions
+lead: Lève les yeux au plafond, puis essaie de distinguer « tourner la tête » de « pencher la tête ». Les deux mouvements sont devenus le même. Un axe a disparu.
+but: Comprendre le blocage de cardan et utiliser un quaternion.
+prep: Les vecteurs.
+@sim cardan
+Monte le tangage à 90°, puis bouge le lacet et le roulis. Les deux curseurs font la **même chose** : il n'en reste que deux sur trois.
+@table Écriture | Nombres | Bon pour | Défaut
+Trois angles | 3 | Lire, régler à la main | Blocage, chemins absurdes
+Matrice | 9 | Transformer des points | Se déforme avec les calculs
+**Quaternion** | 4 | Enchaîner, mélanger, transmettre | Illisible à l'œil nu
+@end
+= q = \left(\cos\frac{\alpha}{2},\; \sin\frac{\alpha}{2}\,\vec{n}\right) \qquad p' = q\,p\,q^{-1}
+« Tourner de $\alpha$ autour de l'axe $\vec{n}$ » : voilà tout ce qu'un quaternion raconte.
+@code 02_rotations.py
+Près du zénith, 10° de lacet moins 10° de roulis ne valent plus que 1,7°, puis zéro. Entre deux regards presque identiques, les angles font un détour : 30° parcourus au lieu de 20. Après cent mille rotations, la matrice s'est gonflée de 6 %. Le quaternion, lui, reste propre : au pire, on le divise par sa longueur.
+> $q$ et $-q$ décrivent la **même** orientation. Oublie-le, et ton interpolation fait parfois le grand tour : c'est le `sign` dans `slerp`.
+? Quel quaternion pour un demi-tour autour de la verticale $y$ ? | $(\cos 90°, 0, \sin 90°, 0) = (0, 0, 1, 0)$.
+? Pourquoi la moitié de l'angle ? | Parce que $q$ sert deux fois, à gauche et à droite du point.
+# projection | Du monde à l'écran | La caméra, deux fois
+lead: Un cube de dix centimètres posé dans un monde de mètres. Quatre multiplications plus loin, c'est un pixel. Dans un casque, on fait tout deux fois.
+but: Suivre un point du monde jusqu'à l'image et écrire un petit moteur.
+prep: Les matrices.
+@flow Objet::ses propres coordonnées | Monde::où il est posé | Caméra::vu depuis l'œil | Projection::plus loin, plus petit | Écran::en pixels
+= x_{écran} = \frac{f\,x}{-z} \qquad f = \frac{1}{\tan(\text{champ}/2)}
+La division par la distance fait toute la perspective.
+@code 03_rendu.py
+@img stereo.png | Œil gauche, œil droit. Regarde au loin à travers l'écran, laisse les deux images se rejoindre : le robot prend du relief.
+Le cube, plus proche, se décale de 12 pixels ; le mur à 10 m, de 2. Le cerveau lit la distance dans cette différence.
+> **Déplace les caméras, ne les tourne pas l'une vers l'autre.** Les deux regardent dans la même direction. Les faire converger crée un décalage vertical dans les coins, et une vraie gêne.
+## Tenir la cadence
+Deux images, 90 fois par seconde : 11 ms pour tout. On réutilise la géométrie, on dessine moins net au bord, et on **mesure** sur le casque, jamais seulement sur l'ordinateur.
+? Champ de 90°. Que vaut $f$ ? | $1/\tan 45° = 1$.
+? Un objet à 2 m passe à 4 m. Sa taille à l'écran ? | Divisée par deux.
+# lentilles | Les lentilles | Déformer pour redresser
+lead: Le verre du casque étire les bords de l'image. On ne peut pas changer le verre. On étire donc l'image dans l'autre sens, avant.
+but: Corriger une distorsion radiale.
+prep: Du monde à l'écran.
+@sim lentille
+= r' = r\,(1 + k_1 r^2 + k_2 r^4)
+@code 07_lentille.py
+@img lentille.png | Le verre seul, l'image déformée d'avance, puis les deux ensemble : la grille est droite.
+La formule inverse n'existe pas simplement : on la cherche par **Newton**, en quelques tours. Le verre dévie aussi le bleu plus que le rouge. On corrige donc trois fois, une par couleur.
+Le même modèle corrige une caméra de robot : là, on **étalonne** avec un damier.
+> Les casques récents font tout cela pour toi. Il reste une conséquence : dessine le plus important **au centre**, le bord est toujours moins net.
+? Pourquoi calculer l'image plus grande que l'écran ? | L'étirement agrandit le centre : sans marge, il deviendrait flou.
+@part Suivre | Savoir où est la tête, la main, la table.
+# latence | La latence | Le monde qui glisse
+lead: Tu tournes la tête, et le décor suit avec un vingtième de seconde de retard. C'est peu. C'est assez pour vomir.
+but: Mesurer le glissement et le réduire.
+prep: Tourner la tête.
+@sim latence
+@flow Capteur::1 ms | Calcul::5 à 10 ms | Dessin::11 ms | Affichage::5 ms
+= \text{glissement} \approx \omega \times \text{retard}
+À 200° par seconde, un regard rapide, 50 ms donnent **10°** d'erreur.
+@code 04_latence.py
+Deux idées, à combiner.
+- **Prévoir** : la tête continuera sur sa lancée. On dessine pour l'instant où l'image sera vue.
+- **Retourner l'image finie** : juste avant l'affichage, on relit le capteur et on décale l'image. Le dessin a 50 ms de retard, l'erreur n'en montre que 5.
+Ensemble, le glissement devient invisible. Ces nombres sont ceux d'une tête simulée, qui bouge en douceur : une vraie est moins prévisible.
+> Retourner corrige la **rotation**, pas le déplacement : un objet proche reste en retard quand on se penche. Voilà pourquoi l'original doit rester rapide.
+? 90 Hz, trois images d'attente dans la chaîne. Retard ? | $3 \times 11{,}1 = 33$ ms.
+? Une image manque. Que fait le casque ? | Il réaffiche la précédente, retournée. On voit alors les objets mobiles se dédoubler.
+# suivi | Le suivi | Six degrés de liberté
+lead: Une centrale inertielle qui se trompe de rien du tout. En vingt secondes, le casque croit avoir traversé le mur et la rue.
+but: Comprendre pourquoi il faut deux capteurs et comment on les marie.
+prep: La latence.
+@table Suivi | Mesure | Sensation
+3 degrés (3DoF) | Rotation seulement | On regarde, assis
+6 degrés (6DoF) | Rotation **et** position | On se penche, on marche
+@end
+Une position s'obtient en intégrant **deux fois** l'accélération. Une erreur constante $b$ devient $\tfrac12 b\,t^2$.
+@code 05_suivi.py
+4 mètres d'erreur pour la centrale seule. 7 mm pour la caméra seule, à cause de l'attente entre deux images. **1 mm** ensemble. Le filtre de Kalman fait mieux que corriger : il apprend le défaut de la centrale. C'est pourquoi une caméra masquée trois secondes ne coûte que 9 mm.
+## Où sont les caméras ?
+@table Système | Principe | Pour | Contre
+Dedans vers dehors | Des caméras sur le casque reconnaissent la pièce | Rien à installer | Mur blanc, noir complet
+Dehors vers dedans | Des balises dans la pièce | Très précis | À installer
+@end
+Le premier s'appelle **SLAM** : construire la carte et s'y placer, en même temps. C'est exactement ce que fait un robot mobile.
+? Pourquoi le suivi décroche-t-il devant un mur blanc ? | Aucun point remarquable à reconnaître d'une image à l'autre.
+? La manette derrière le dos reste-t-elle suivie ? | Quelques secondes, avec sa centrale seule. Puis elle dérive.
+# marqueurs | Les marqueurs | Un carré noir et une position
+lead: Imprime un carré de dix centimètres. Une caméra à 5 € te donne alors sa position à quelques millimètres près. Et parfois, une orientation complètement fausse.
+but: Détecter un marqueur, calculer sa pose et connaître ses pièges.
+prep: Du monde à l'écran.
+@sim marqueur
+@flow Image::en gris | Contours::quatre côtés ? | Redresser::vu de face | Lire::quel numéro ? | Pose::quatre coins → position et angle
+On connaît la taille réelle et les quatre coins en pixels. Une seule position de caméra explique les deux : c'est le problème **PnP**.
+@code marqueur.py
+@code 06_marqueur.py
+La photo est fabriquée, donc la vérité est connue. Le détecteur et le calcul sont les vrais, ceux d'OpenCV.
+## Lire le tableau
+- L'erreur de distance grandit vite : 0,8 mm à 50 cm, 26 mm à 2 m. Doubler la distance fait bien plus que doubler l'erreur.
+- **Pire angle : 65°, à 2 m.** Ce n'est pas du bruit. Vu de loin, un carré penché en avant ressemble au même carré penché en arrière. Le calcul choisit parfois le mauvais.
+- Le flou d'un mouvement fait plus de mal que la distance.
+- Une taille déclarée fausse de 10 % donne une distance fausse de 10 %, **sans aucun signe d'alerte**.
+> Contre le retournement : un marqueur plus grand, plusieurs marqueurs sur une planche, ou refuser un angle qui saute d'une image à l'autre.
+? Marqueur de 10 cm, focale 620 pixels, vu à 1 m. Côté en pixels ? | $620 \times 0{,}1/1 = 62$ pixels.
+? Pourquoi garder une marge blanche autour ? | Pour que le contour noir se détache. Sans elle, sur un fond sombre, rien n'est trouvé.
+# ancrage | Ancrer le virtuel | Sans marqueur, sans flotter
+lead: Un robot virtuel posé sur une vraie table. Il glisse d'un centimètre quand tu marches, et l'illusion s'effondre.
+but: Comprendre les surfaces, les ancres, l'occlusion et la lumière.
+prep: Le suivi.
+## Sans marqueur
+Le téléphone suit des centaines de points, fusionne avec sa centrale, et cherche des **plans** : sol, table, mur. Un rayon part de ton doigt, touche un plan : c'est là qu'on pose l'objet.
+@table Système | Appareils | Pour le code
+ARCore | Android | Java, Kotlin, Unity, WebXR
+ARKit | iPhone, iPad | Swift, Unity
+OpenXR | Casques de toutes marques | C++, Unity, Unreal, Godot
+WebXR | Navigateurs compatibles | JavaScript
+@end
+## L'ancre
+En marchant, le système améliore sa carte et **corrige** ses erreurs passées. Un objet placé en coordonnées fixes saute. Une **ancre** demande au système : « garde-le collé à cet endroit du réel ».
+## Ce qui trahit le faux
+@table Indice | Réponse
+Il est devant ce qui devrait le cacher | Occlusion, par une carte de profondeur ou un modèle du réel
+Pas d'ombre au sol | Une simple tache sombre floue suffit déjà
+Lumière d'un autre endroit | Estimation de l'éclairage
+Échelle fausse | Toujours en mètres, vérifiée au mètre ruban
+@end
+**L'ombre de contact** est la moins chère et la plus efficace. Sans elle, tout flotte.
+? L'objet saute quand tu reviens au point de départ. Pourquoi ? | Le système a reconnu l'endroit et corrigé sa carte. Avec une ancre, l'objet suit la correction.
+? Table en verre. Que va-t-il se passer ? | Peu de points, et ceux du sol vus au travers : le plan est absent, ou faux.
+@part Concevoir | Agir, se sentir bien, programmer.
+# interaction | Interagir | Attraper, viser, commander
+lead: Au bout de tes doigts, il n'y a rien. Ni poids, ni contact. Il faut tout remplacer par des signes.
+but: Choisir une interaction et la rendre fiable.
+prep: Réel, augmenté, virtuel.
+@table Geste | Pour | Fatigue
+Attraper directement | À moins de 60 cm | Faible
+Rayon | Loin, menus | Moyenne : la main tremble
+Regard et pincement | Rapide, mains basses | Faible
+Voix | Mains occupées | Sociale : on parle seul
+@end
+## Viser de loin
+La main tremble d'environ un demi-degré. À 3 m, cela fait 26 mm. Une cible doit donc mesurer au moins **2 à 3°**, comme une orange à bout de bras.
+= T = a + b\,\log_2\left(\frac{D}{L} + 1\right)
+C'est la **loi de Fitts** : le temps pour atteindre une cible grandit avec la distance $D$ et diminue avec la largeur $L$. Grossir un bouton est souvent mieux que le rapprocher.
+## Remplacer le toucher
+- La couleur change **avant** la prise : « tu peux ».
+- Un son bref et une vibration à la prise.
+- La main virtuelle s'arrête sur la table, même si la vraie passe au travers.
+@snippet Un pincement qui ne clignote pas, en JavaScript
+const d = pouce.distanceTo(index);              // en mètres
+if (!pince && d < 0.015) pince = true;          // on ferme à 15 mm
+else if (pince && d > 0.030) pince = false;     // on ouvre à 30 mm : deux seuils, comme un thermostat
+@end
+> Bras levés plus d'une minute : l'épaule brûle. Place les commandes **à hauteur de coude**.
+? Pourquoi deux seuils pour le pincement ? | Avec un seul, la mesure qui tremble autour ouvre et ferme sans arrêt.
+? Arrêt d'urgence d'un vrai robot : un bouton virtuel suffit-il ? | Jamais. Un bouton réel, câblé, à portée de main.
+# confort | Le confort | Ne rendre personne malade
+lead: Tes yeux disent « j'avance ». Ton oreille interne dit « je suis assis ». Le corps conclut qu'il est empoisonné.
+but: Éviter le mal des simulateurs et protéger l'utilisateur.
+prep: La latence.
+## Les règles
+- **Ne bouge jamais la caméra à la place de la tête.** Aucune exception : ni secousse, ni cinématique, ni recul.
+- Se déplacer : téléportation d'abord, marche réelle si possible.
+- S'il faut glisser : vitesse constante, pas d'accélération douce, et le champ de vision rétréci pendant le mouvement.
+- Tourner par crans de 30°, pas en continu.
+- Un repère fixe aide : une cabine, un nez, un horizon.
+- Tenir la cadence. **Une image sautée se sent plus qu'une texture laide.**
+## La séance
+@table Point | Règle
+Première fois | 5 à 10 minutes
+Ensuite | Une pause toutes les 30 minutes
+Au premier malaise | Arrêter tout de suite. « Insister » aggrave
+Après | Ne pas conduire juste après une longue séance
+Lunettes, écart des yeux | Régler avant, pour chacun
+Hygiène | Nettoyer la mousse entre deux personnes
+@end
+Les fabricants fixent un âge minimal : lis la notice. Des lumières qui clignotent peuvent déclencher une crise chez une personne épileptique photosensible : évite-les toujours, et préviens.
+## Le vrai monde existe encore
+Espace dégagé de 2 m sur 2, limites actives, câble au plafond, et **quelqu'un qui surveille** pendant une formation. Ne superpose jamais une zone de VR à une vraie zone de robot.
+> Les caméras d'un casque filment la pièce, et le suivi des yeux ou du corps en dit long sur une personne. Dis ce que tu enregistres, garde le minimum, efface le reste.
+? Un collègue transpire et pâlit, mais veut continuer. Que fais-tu ? | Tu arrêtes, il s'assoit et regarde au loin. Le malaise peut durer des heures s'il insiste.
+? Pourquoi une cabine d'engin rend-elle la VR supportable ? | Elle ne bouge pas par rapport à la tête : l'œil a un repère qui confirme l'oreille interne.
+# webxr | Programmer avec WebXR | Une adresse, et c'est en VR
+lead: Pas d'installation, pas de magasin. Un lien, un bouton, et le casque ouvre ta scène.
+but: Lire une scène Three.js et y ajouter la VR.
+prep: Bases de JavaScript ; du monde à l'écran.
+@snippet Le minimum, en JavaScript
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 50);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;                                 // 1. autoriser la XR
+document.body.append(renderer.domElement, VRButton.createButton(renderer));   // 2. un geste de l'utilisateur est obligatoire
+
+const cube = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshNormalMaterial());
+cube.position.set(0, 1.4, -1);                              // en mètres : hauteur des yeux, à un mètre
+scene.add(cube);
+
+renderer.setAnimationLoop(() => {                           // 3. jamais requestAnimationFrame
+    cube.rotation.y += 0.01;
+    renderer.render(scene, camera);
+});
+@end
+Trois changements, et c'est tout. La bibliothèque dessine les deux yeux.
+## Les pièges
+- La page doit être en **HTTPS**, ou sur `localhost`. GitHub Pages convient.
+- $y$ vers le haut, $-z$ devant toi. Une pièce exportée de CAO arrive souvent couchée et mille fois trop grande : elle était en millimètres.
+- L'animation suit le **temps**, pas le nombre d'images : 72, 90 ou 120 par seconde selon le casque.
+- Tout le monde n'a pas de casque : la page doit rester utile à la souris.
+? Pourquoi un bouton est-il obligatoire ? | Le navigateur refuse d'entrer en VR sans action de l'utilisateur : une page pourrait sinon s'emparer de son champ de vision.
+? `cube.rotation.y += 0.01` tourne-t-il à la même vitesse partout ? | Non : plus vite à 120 images par seconde. Multiplie une vitesse par le temps écoulé.
+# unity | Unity et les moteurs | Quand passer à plus gros
+lead: WebXR pour montrer. Un moteur pour livrer : physique, animation, casques de toutes marques.
+but: Choisir un moteur et comprendre un script Unity simple.
+prep: Programmer avec WebXR.
+@table Moteur | Langage | Pour
+Unity | C# | Le plus de tutoriels XR, mobile et casque
+Unreal | C++, schémas | Réalisme, grosses scènes
+Godot | GDScript, C# | Libre et léger
+WebXR | JavaScript | Un lien, sans installation
+@end
+Avec **OpenXR**, le même projet vise plusieurs marques de casques.
+@snippet Un script Unity, en C# (proche de Java)
+public class SuitCible : MonoBehaviour {
+    public Transform cible;                     // réglée à la souris dans l'éditeur
+    public float vitesse = 0.5f;                // mètres par seconde
+
+    void Update() {                             // appelée à chaque image
+        transform.position = Vector3.MoveTowards(transform.position, cible.position, vitesse * Time.deltaTime);
+    }
+}
+@end
+Un objet Unity est une boîte vide. On y accroche des **composants** : une forme, un poids, un script.
+## Relier à ROS 2
+@flow Robot ou Gazebo::publie /joint_states | Pont réseau::TCP ou WebSocket | Moteur 3D::bouge le jumeau | Retour::une consigne, vérifiée côté robot
+Unity a $y$ vers le haut et des axes main gauche. ROS a $z$ vers le haut et des axes main droite. **La conversion oubliée est l'erreur classique** : un robot en miroir a l'air juste, jusqu'au premier virage.
+= (x, y, z)_{Unity} = (-y, z, x)_{ROS}
+? Un jumeau en miroir. Comment le détecter ? | Envoie un seul axe à la fois, et compare le sens avec le vrai robot.
+? Pourquoi multiplier par `Time.deltaTime` ? | Pour avancer de la même distance par seconde, quelle que soit la cadence.
+@part Projets | Trois réalisations pour la robotique.
+# projet-ra | Projet 1 : un bras sur une feuille | Réalité augmentée avec OpenCV
+lead: Un marqueur imprimé, une caméra, et un bras articulé qui bouge dessus. Plus la vraie difficulté : l'empêcher de trembler.
+but: Assembler détection, pose, rendu et lissage.
+prep: Les marqueurs ; du monde à l'écran.
+@flow Caméra::une image | Marqueur::position, angle | Lissage::moins de tremblement | Bras::trois rotations enchaînées | Dessin::du plus loin au plus proche
+@code projet1_ra.py
+@img ra.jpg | Deux images de la vidéo fabriquée. Le bras est virtuel, il tourne avec la feuille.
+## Lire les résultats
+- Caméra immobile, le lissage divise le tremblement par six.
+- Caméra en mouvement, il **ajoute du retard** : 3,5 pixels d'écart au lieu de 1,4. Il n'y a pas de repas gratuit. Le filtre « 1 euro » limite le dégât : il s'efface quand ça va vite.
+- Pendant les six images cachées, on garde la dernière position. Au-delà d'une seconde, mieux vaut cacher le bras.
+Les couleurs, le bruit et le mouvement sont simulés. Une vraie caméra ajoutera du flou et des reflets.
+## Passer au réel
+@snippet Avec ta caméra, en Python
+import cv2
+from marqueur import trouver, DICO
+cv2.imwrite("marqueur.png", cv2.aruco.generateImageMarker(DICO, 7, 800))      # à imprimer, 10 cm de côté, marge blanche
+cam = cv2.VideoCapture(0)
+while cv2.waitKey(1) != 27:
+    ok, image = cam.read()
+    x = trouver(cv2.cvtColor(cv2.resize(image, (640, 480)), cv2.COLOR_BGR2GRAY), 0.10)
+    if x: print(x[1])                                                          # position, en mètres
+    cv2.imshow("camera", image)
+@end
+La matrice `K` de `marqueur.py` est celle de la caméra fabriquée. **Étalonne la tienne** avec un damier et `cv2.calibrateCamera`, sinon les distances seront fausses.
+## Aller plus loin
+- Fais suivre au bras les angles d'un vrai robot, lus sur le port série.
+- Affiche la trajectoire prévue avant le mouvement.
+- Ajoute une ombre de contact.
+? Pourquoi remettre la rotation lissée « d'équerre » ? | La moyenne de matrices de rotation n'est pas une rotation : le bras se déformerait.
+# projet-cellule | Projet 2 : la cellule à visiter | WebXR, bras et zone de sécurité
+lead: Une page web. Sur l'ordinateur, tu tires un cube et le bras suit. Dans un casque, tu te penches au-dessus, à l'échelle 1, et il s'arrête si tu t'approches trop.
+but: Construire une cellule robotique immersive complète.
+prep: Programmer avec WebXR ; interagir.
+**Essaie-la tout de suite** : [ouvrir la cellule robotique](cellule_vr.html).
+## Le modèle inverse
+Deux segments $L_1$ et $L_2$, un point à la distance $d$ de l'épaule :
+= \cos\theta_2 = \frac{d^2 - L_1^2 - L_2^2}{2\,L_1 L_2}
+La base tourne vers le cube, le coude s'ouvre selon la distance, l'épaule compense.
+## La sécurité
+@table Distance de la personne | Vitesse | Anneau
+Plus de 1,2 m | 100 % | Vert
+De 0,6 à 1,2 m | 30 % | Orange
+Moins de 0,6 m | Arrêt | Rouge
+@end
+C'est la logique « vitesse et séparation » des robots collaboratifs. Dans une vraie cellule, les distances se **calculent** : vitesse de la personne, temps d'arrêt mesuré du robot, précision du capteur.
+@code cellule_vr.html
+## Ce qui a été essayé
+À la souris, puis avec un **casque émulé** : entrer en VR, s'approcher et voir le robot ralentir puis s'arrêter, attraper le cube à la manette. Rien n'a été essayé dans un vrai casque, et **le mode AR n'a pas été testé**. Commence assis, dans un espace dégagé.
+## Aller plus loin
+- Charge ton propre robot : `GLTFLoader` et un fichier `.glb` sorti de Blender.
+- Enregistre les positions du cube, puis rejoue-les : tu as une programmation par démonstration.
+- Relie-la à ROS 2 par `rosbridge` et affiche `/joint_states`.
+? Pourquoi limiter la vitesse des axes d'un robot virtuel ? | Sinon il se téléporte. On n'apprend rien d'un robot qui n'a ni masse ni moteur.
+# projet-teleop | Projet 3 : la main à distance | Téléopération avec retard
+lead: Ta main bouge de vingt centimètres, le robot de dix. Il est à l'autre bout du monde, et tu le vois avec une seconde de retard.
+but: Écrire une téléopération qui reste stable et sûre.
+prep: La latence ; interagir.
+@flow Main::position et gâchette | Embrayage::ne bouge que gâchette serrée | Échelle::plus petit, plus précis | Filtre::sans tremblement | Bornes::vitesse et espace | Robot
+@code projet3_teleop.py
+## Ce qu'on apprend
+- L'échelle divise le tremblement, le filtre l'efface presque : de 0,55 à 0,03 mm. Mais un filtre à 2 Hz ajoute environ 80 ms de retard : à garder pour les gestes lents.
+- L'**embrayage** : comme une souris qu'on soulève pour la reposer. Sans lui, impossible d'aller plus loin que son bras.
+- À 0,3 s de retard, corriger sans arrêt fait déjà dépasser de 2 cm. À 1 s, **on n'arrive jamais**, et on frappe à 19 cm trop loin.
+- Bouger, puis attendre de voir : 3,4 s, et aucun dépassement. C'est ainsi qu'on conduisait les engins lunaires depuis la Terre.
+L'opérateur est ici une formule. Un humain s'adapte mieux, et se fatigue.
+> Le retard ne se compense pas, il se **contourne** : montre tout de suite un fantôme du robot à la position demandée, et laisse la machine lointaine gérer seule le contact et l'arrêt.
+## Aller plus loin
+- Branche la classe `Teleop` sur la manette de la cellule du projet 2.
+- Ajoute un fantôme transparent qui bouge sans retard.
+- Coupe la liaison en plein geste. Ton robot s'arrête-t-il ?
+? Pourquoi la gâchette relâchée doit-elle arrêter le robot ? | Une manette qui tombe, une main qui lâche, un suivi perdu : tout doit mener à l'arrêt.
+@part Bilan | Vérifier et retenir.
+# examen | Examen corrigé | Dix questions
+lead: Réponds sur papier, puis ouvre la correction.
+but: Vérifier que tout tient.
+prep: Toute la formation.
+? 1. Écart des yeux 64 mm, objet à 80 cm. Angle de convergence ? | $2\arctan(32/800) = 4{,}6°$.
+? 2. 2000 pixels sur 100°. Pixels par degré ? Est-ce net ? | 20. Non : l'œil en distingue environ 60.
+? 3. Quaternion d'une rotation de 60° autour de $x$ ? | $(\cos 30°, \sin 30°, 0, 0) = (0{,}866 ; 0{,}5 ; 0 ; 0)$.
+? 4. Tête à 150°/s, retard 30 ms. Glissement ? | $150 \times 0{,}03 = 4{,}5°$.
+? 5. Biais d'accéléromètre 0,02 m/s². Erreur de position après 10 s ? | $\tfrac12 \times 0{,}02 \times 100 = 1$ m.
+? 6. Marqueur de 5 cm, focale 800 pixels, vu sur 40 pixels. Distance ? | $800 \times 0{,}05/40 = 1$ m.
+? 7. L'objet virtuel saute quand on fait le tour de la pièce. Remède ? | L'attacher à une ancre, que le système corrige avec sa carte.
+? 8. Pourquoi ne pas secouer la caméra pour simuler une explosion ? | L'œil voit bouger, l'oreille interne non : malaise. Fais trembler les objets, pas le regard.
+? 9. $L_1 = L_2 = 0{,}3$ m, cible à 0,3 m. Angle du coude ? | $\cos\theta_2 = (0{,}09 - 0{,}18)/0{,}18 = -0{,}5$, donc 120°.
+? 10. Retard de 2 s vers un robot sous-marin. Quelle stratégie ? | De courts mouvements suivis d'une attente, un fantôme sans retard, et l'autonomie locale pour l'arrêt.
+> 8 bonnes réponses ou plus : construis ta propre scène. Entre 5 et 7 : refais les simulateurs. Moins de 5 : reprends la vision, les rotations et la latence.
+# memo | Mémo | Formules et vocabulaire
+lead: À garder sous la main.
+but: Retrouver vite.
+prep: Rien.
+@table Quoi | Formule ou valeur
+Convergence | $\theta = 2\arctan(e/2d)$
+Quaternion | $(\cos\frac{\alpha}{2},\, \sin\frac{\alpha}{2}\vec{n})$
+Perspective | $x_{écran} = f x/(-z)$
+Distorsion | $r' = r(1 + k_1 r^2 + k_2 r^4)$
+Glissement | $\omega \times$ retard
+Dérive | $\tfrac12 b t^2$
+Taille d'un marqueur en pixels | $f \times$ côté / distance
+Coude d'un bras | $\cos\theta_2 = (d^2 - L_1^2 - L_2^2)/2L_1L_2$
+Budget d'une image | 72 Hz : 13,9 ms ; 90 Hz : 11,1 ms ; 120 Hz : 8,3 ms
+Distance de lecture confortable | 1 à 3 m
+@end
+@table Français | Anglais
+Casque | Headset, HMD
+Écart des yeux | IPD
+Champ de vision | Field of view
+Retard tête-écran | Motion-to-photon latency
+Blocage de cardan | Gimbal lock
+Ancre | Anchor
+Test de surface | Hit test
+Mal des simulateurs | Cybersickness
+Jumeau numérique | Digital twin
+Retour de force | Haptics
+@end

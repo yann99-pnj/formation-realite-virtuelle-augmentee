@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cellule robotique en VR et en AR</title>
+<style>
+body{margin:0;font:16px/1.4 system-ui,sans-serif;color:#17212b;background:#dfe7ee;overflow:hidden}
+#info{position:fixed;left:12px;right:12px;top:12px;max-width:430px;background:#fffffff0;padding:12px 14px;border-radius:8px}
+#info h1{font-size:18px;margin:0 0 4px}#info p{margin:0}#etat{font-weight:700}
+#boutons{position:fixed;left:0;right:0;bottom:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#boutons button{position:static!important;min-height:46px;padding:0 18px!important;width:auto!important;background:#17212b!important;color:#fff!important;border:0!important;border-radius:8px!important;font:600 16px system-ui!important;opacity:1!important}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+</head><body>
+<div id="info"><h1>Cellule robotique</h1><p>Tire le cube bleu : le bras le suit. Tourne autour en glissant le doigt ailleurs. <span id="etat"></span></p></div><div id="boutons"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// 1. La scène. En VR, une unité = un mètre réel. Ne triche jamais avec l'échelle.
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xdfe7ee);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 50); camera.position.set(1.5, 1.7, 1.6);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');          // l'origine est au sol, sous l'utilisateur
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8895a0, 2.2)); const soleil = new THREE.DirectionalLight(0xffffff, 2); soleil.position.set(2, 4, 3); scene.add(soleil);
+const decor = new THREE.Group(); scene.add(decor);                                     // ce qui disparaît en réalité augmentée
+decor.add(new THREE.GridHelper(8, 16, 0x7b8a97, 0xaebac4)); const sol = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshLambertMaterial({ color: 0xc6d0d9 })); sol.rotation.x = -Math.PI / 2; sol.position.y = -0.002; decor.add(sol);
+
+const cellule = new THREE.Group(); cellule.position.set(0, 0, -0.9); scene.add(cellule);
+const mat = c => new THREE.MeshLambertMaterial({ color: c });
+const boite = (x, y, z, c, p) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), mat(c)); p.add(m); return m; };
+const table = boite(1.1, 0.04, 0.8, 0x6f7f8c, cellule); table.position.y = 0.75;
+for (const x of [-0.5, 0.5]) for (const z of [-0.35, 0.35]) boite(0.05, 0.73, 0.05, 0x4c5862, cellule).position.set(x, 0.365, z);
+
+// 2. Le bras : trois axes, deux segments
+const L1 = 0.32, L2 = 0.28, H = 0.12;
+const socle = new THREE.Group(); socle.position.set(-0.1, 0.77, 0); cellule.add(socle);
+const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, H, 24), mat(0x2f3a44)); cyl.position.y = H / 2; socle.add(cyl);
+const tourelle = new THREE.Group(); tourelle.position.y = H; socle.add(tourelle);
+const epaule = new THREE.Group(); tourelle.add(epaule); boite(0.06, L1, 0.07, 0xf07a2a, epaule).position.y = L1 / 2;
+const coude = new THREE.Group(); coude.position.y = L1; epaule.add(coude); boite(0.05, L2, 0.055, 0xffa257, coude).position.y = L2 / 2;
+const outil = new THREE.Group(); outil.position.y = L2; coude.add(outil); boite(0.075, 0.02, 0.03, 0x2f3a44, outil);
+
+// 3. Le modèle inverse : de la position voulue aux trois angles
+function inverse(p) {
+  const r = Math.hypot(p.x, p.z), y = p.y - H, d = Math.min(Math.hypot(r, y), (L1 + L2) * 0.999), dd = Math.max(d, Math.abs(L1 - L2) + 0.02);
+  const c = Math.acos(THREE.MathUtils.clamp((dd * dd - L1 * L1 - L2 * L2) / (2 * L1 * L2), -1, 1));
+  const e = Math.atan2(r, y) - Math.atan2(L2 * Math.sin(c), L1 + L2 * Math.cos(c));
+  return { base: Math.atan2(p.x, p.z), epaule: e, coude: c, atteint: Math.hypot(r, y) <= L1 + L2 };
+}
+
+// 4. La cible, qu'on attrape
+const cible = boite(0.06, 0.06, 0.06, 0x1f7fc0, cellule); cible.position.set(0.2, 1.05, 0.15);
+const anneau = new THREE.Mesh(new THREE.RingGeometry(1.17, 1.2, 64), new THREE.MeshBasicMaterial({ color: 0x1d9d6c, side: THREE.DoubleSide })); anneau.rotation.x = -Math.PI / 2; anneau.position.y = 0.004; cellule.add(anneau);
+
+const orbite = new OrbitControls(camera, renderer.domElement); orbite.target.set(0, 0.95, -0.9); orbite.update();
+const rayon = new THREE.Raycaster(), souris = new THREE.Vector2(), plan = new THREE.Plane(), touche = new THREE.Vector3(); let prise = false;
+const viser = e => { souris.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); rayon.setFromCamera(souris, camera); };
+addEventListener('pointerdown', e => { if (e.target !== renderer.domElement) return; viser(e); if (rayon.intersectObject(cible).length) { prise = true; orbite.enabled = false; plan.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), cible.getWorldPosition(new THREE.Vector3())); } }, true);
+addEventListener('pointermove', e => { if (!prise) return; viser(e); if (rayon.ray.intersectPlane(plan, touche)) { cellule.worldToLocal(touche); cible.position.copy(touche); cible.position.y = Math.max(cible.position.y, 0.8); } });
+addEventListener('pointerup', () => { prise = false; orbite.enabled = true; });
+
+// 5. Les manettes, ou les mains : pincer déclenche aussi « select »
+const tenue = new Map(), mains = [0, 1].map(i => {
+  const m = renderer.xr.getController(i); m.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1.5)]), new THREE.LineBasicMaterial({ color: 0x17212b })));
+  m.addEventListener('selectstart', () => {
+    if (enAR && reticule.visible && !posee) { cellule.position.setFromMatrixPosition(reticule.matrix); cellule.visible = posee = true; return; }
+    const o = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld), d = new THREE.Vector3(0, 0, -1).transformDirection(m.matrixWorld); rayon.set(o, d);
+    if (rayon.intersectObject(cible).length || o.distanceTo(cible.getWorldPosition(new THREE.Vector3())) < 0.12) { m.attach(cible); tenue.set(m, true); }      // attach garde la position dans le monde
+  });
+  m.addEventListener('selectend', () => { if (tenue.delete(m)) { cellule.attach(cible); cible.position.y = Math.max(cible.position.y, 0.8); } }); scene.add(m); return m;
+});
+
+// 6. Réalité augmentée : chercher une surface, puis y poser la cellule
+let enAR = false, posee = false, source = null; const reticule = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.13, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1f7fc0 })); reticule.matrixAutoUpdate = false; reticule.visible = false; scene.add(reticule);
+const bouton = (texte, clic) => { const b = document.createElement('button'); b.textContent = texte; b.onclick = clic; document.getElementById('boutons').append(b); };
+async function lancer(mode) {
+  const s = await navigator.xr.requestSession(mode, { requiredFeatures: mode === 'immersive-ar' ? ['hit-test'] : [], optionalFeatures: ['local-floor', 'hand-tracking'] });
+  enAR = mode === 'immersive-ar'; posee = !enAR; decor.visible = !enAR; cellule.visible = !enAR; scene.background = enAR ? null : new THREE.Color(0xdfe7ee);
+  if (enAR) source = await s.requestHitTestSource({ space: await s.requestReferenceSpace('viewer') });
+  s.addEventListener('end', () => { enAR = false; source = null; reticule.visible = false; decor.visible = cellule.visible = true; cellule.position.set(0, 0, -0.9); scene.background = new THREE.Color(0xdfe7ee); });
+  await renderer.xr.setSession(s);
+}
+if (navigator.xr) for (const [m, t] of [['immersive-vr', 'Entrer en VR'], ['immersive-ar', 'Poser chez moi, en AR']]) if (await navigator.xr.isSessionSupported(m).catch(() => false)) bouton(t, () => lancer(m).catch(e => document.getElementById('etat').textContent = 'Impossible : ' + e.message));
+
+// 7. La boucle
+const pose = { base: 0.5, epaule: 0.5, coude: 1 }, tete = new THREE.Vector3(), v = new THREE.Vector3(); let avant = 0;
+renderer.setAnimationLoop((t, image) => {
+  const dt = Math.min((t - avant) / 1000, 0.05); avant = t;
+  if (enAR && source && image && !posee) { const h = image.getHitTestResults(source)[0]; reticule.visible = !!h; if (h) reticule.matrix.fromArray(h.getPose(renderer.xr.getReferenceSpace()).transform.matrix); }
+  cible.getWorldPosition(v); socle.worldToLocal(v); const a = inverse(v);
+  // Zone de sécurité : le robot ralentit, puis s'arrête, si la tête ou une main approche
+  const centre = socle.getWorldPosition(new THREE.Vector3()); let d = 9;
+  if (renderer.xr.isPresenting) { renderer.xr.getCamera().getWorldPosition(tete); d = Math.hypot(tete.x - centre.x, tete.z - centre.z); for (const m of mains) if (m.visible && !tenue.has(m)) d = Math.min(d, 0.45 + m.getWorldPosition(new THREE.Vector3()).distanceTo(centre)); }
+  const allure = d < 0.6 ? 0 : d < 1.2 ? 0.3 : 1; anneau.material.color.set(allure === 0 ? 0xd1432f : allure < 1 ? 0xe39a1c : 0x1d9d6c);
+  for (const k of ['base', 'epaule', 'coude']) { let e = a[k] - pose[k]; if (k === 'base') e = Math.atan2(Math.sin(e), Math.cos(e)); pose[k] += THREE.MathUtils.clamp(e, -1.6 * allure * dt, 1.6 * allure * dt); }      // vitesse limitée, comme un vrai moteur
+  tourelle.rotation.y = pose.base; epaule.rotation.x = pose.epaule; coude.rotation.x = pose.coude;
+  const bout = outil.getWorldPosition(new THREE.Vector3()), ecart = bout.distanceTo(cible.getWorldPosition(v));
+  document.getElementById('etat').textContent = !a.atteint ? 'Trop loin pour lui.' : ecart < 0.02 ? 'Atteint.' : 'En mouvement…';
+  window.essai = { ecart, allure, d, atteint: a.atteint, cible: cible.getWorldPosition(v).toArray() }; if (!renderer.xr.isPresenting) orbite.update();
+  renderer.render(scene, camera);
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script></body></html>
